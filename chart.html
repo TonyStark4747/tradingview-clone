@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GOLD M1 Chart - TradeLocker Data</title>
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #131722;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            color: white;
+        }
+        #header {
+            background: #1e222d;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #2a2e39;
+        }
+        #title {
+            font-size: 18px;
+            font-weight: 600;
+        }
+        #stats {
+            display: flex;
+            gap: 20px;
+            font-size: 12px;
+            color: #b2b5be;
+        }
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .stat-label {
+            color: #787b86;
+            font-size: 11px;
+        }
+        .stat-value {
+            color: #d1d4dc;
+            font-weight: 500;
+        }
+        #chart-container {
+            width: 100%;
+            height: calc(100vh - 70px);
+            position: relative;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 16px;
+            color: #b2b5be;
+        }
+        .status {
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .status.live {
+            background: #089981;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <div id="title">📊 XAUUSD (Gold) - M1 Chart</div>
+        <div id="stats">
+            <div class="stat-item">
+                <span class="stat-label">CANDLES</span>
+                <span class="stat-value" id="candle-count">Loading...</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">DATE RANGE</span>
+                <span class="stat-value" id="date-range">Loading...</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">STATUS</span>
+                <span class="status live">● HISTORICAL DATA</span>
+            </div>
+        </div>
+    </div>
+    
+    <div id="chart-container">
+        <div id="loading">Loading chart data...</div>
+    </div>
+
+    <script>
+        // Create chart
+        const chartContainer = document.getElementById('chart-container');
+        const chart = LightweightCharts.createChart(chartContainer, {
+            width: chartContainer.clientWidth,
+            height: chartContainer.clientHeight,
+            layout: {
+                background: { color: '#131722' },
+                textColor: '#d1d4dc',
+            },
+            grid: {
+                vertLines: { color: '#2B2B43' },
+                horzLines: { color: '#2B2B43' },
+            },
+            crosshair: {
+                mode: LightweightCharts.CrosshairMode.Normal,
+            },
+            rightPriceScale: {
+                borderColor: '#2B2B43',
+            },
+            timeScale: {
+                borderColor: '#2B2B43',
+                timeVisible: true,
+                secondsVisible: false,
+            },
+        });
+
+        // Create candlestick series
+        const candleSeries = chart.addCandlestickSeries({
+            upColor: '#089981',
+            downColor: '#f23645',
+            borderUpColor: '#089981',
+            borderDownColor: '#f23645',
+            wickUpColor: '#089981',
+            wickDownColor: '#f23645',
+        });
+
+        // Fetch data from UDF server
+        async function loadData() {
+            try {
+                document.getElementById('loading').textContent = 'Fetching data from server...';
+                
+                // Get all data (wide time range)
+                const response = await fetch('http://localhost:5000/history?symbol=XAUUSD&resolution=1&from=1732406400&to=1764370000');
+                const data = await response.json();
+                
+                if (data.s === 'ok') {
+                    // Convert to Lightweight Charts format
+                    const candleData = data.t.map((time, index) => ({
+                        time: time,
+                        open: data.o[index],
+                        high: data.h[index],
+                        low: data.l[index],
+                        close: data.c[index],
+                    }));
+                    
+                    // Set data
+                    candleSeries.setData(candleData);
+                    
+                    // Update stats
+                    document.getElementById('candle-count').textContent = candleData.length.toLocaleString();
+                    
+                    const firstDate = new Date(data.t[0] * 1000).toLocaleDateString();
+                    const lastDate = new Date(data.t[data.t.length - 1] * 1000).toLocaleDateString();
+                    document.getElementById('date-range').textContent = `${firstDate} - ${lastDate}`;
+                    
+                    // Remove loading message
+                    document.getElementById('loading').remove();
+                    
+                    console.log('✓ Chart loaded successfully!');
+                    console.log(`  Candles: ${candleData.length}`);
+                    console.log(`  Date range: ${firstDate} - ${lastDate}`);
+                    console.log(`  First close: ${data.c[0]}`);
+                    console.log(`  Last close: ${data.c[data.c.length - 1]}`);
+                    
+                } else {
+                    document.getElementById('loading').textContent = '⚠️ No data available';
+                }
+            } catch (error) {
+                console.error('Error loading data:', error);
+                document.getElementById('loading').textContent = '❌ Error loading data: ' + error.message;
+            }
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            chart.applyOptions({
+                width: chartContainer.clientWidth,
+                height: chartContainer.clientHeight,
+            });
+        });
+
+        // Load data on page load
+        loadData();
+    </script>
+</body>
+</html>
